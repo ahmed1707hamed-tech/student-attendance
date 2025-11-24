@@ -1,0 +1,68 @@
+openapi: 3.0.1
+info:
+  title: Attendance System API
+  version: 1.0.0
+
+paths:
+
+  /add-student:
+    post:
+      x-amazon-apigateway-integration:
+        uri: arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-1:708716444370:function:add_student/invocations
+        httpMethod: POST
+        type: aws_proxy
+      responses: {}
+
+  /add-students:
+    post:
+      x-amazon-apigateway-integration:
+        uri: arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-1:708716444370:function:add_students_batch/invocations
+        httpMethod: POST
+        type: aws_proxy
+      responses: {}
+
+  /students:
+    get:
+      x-amazon-apigateway-integration:
+        uri: arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-1:708716444370:function:get_students/invocations
+        httpMethod: POST
+        type: aws_proxy
+      responses: {}
+
+  /student/{student_id}:
+    delete:
+      parameters:
+        - name: student_id
+          in: path
+          required: true
+          schema:
+            type: string
+      x-amazon-apigateway-integration:
+        uri: arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-1:708716444370:function:delete_student/invocations
+        httpMethod: POST
+        type: aws_proxy
+      responses: {}
+
+  /checkin:
+    post:
+      x-amazon-apigateway-integration:
+        uri: arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-1:708716444370:function:checkin/invocations
+        httpMethod: POST
+        type: aws_proxy
+      responses: {}
+
+  /checkout:
+    post:
+      x-amazon-apigateway-integration:
+        uri: arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-1:708716444370:function:checkout/invocations
+        httpMethod: POST
+        type: aws_proxy
+      responses: {}
+
+  /attendance:
+    get:
+      x-amazon-apigateway-integration:
+        uri: arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-1:708716444370:function:get_attendance/invocations
+        httpMethod: POST
+        type: aws_proxy
+      responses: {}

@@ -1,0 +1,222 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Student API v5 - Lambdas + API Gateway + CORS enabled
+
+Resources:
+
+  # IAM Role
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: StudentLambdaRole-v5
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonDynamoDBFullAccess
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+
+#########################
+# Lambdas (v5 names)
+#########################
+
+  AddStudentFunctionV5:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: add-student-v5
+      Handler: index.lambda_handler
+      Runtime: python3.10
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        ZipFile: |
+          import boto3,json
+          table=boto3.resource("dynamodb").Table("Students")
+          def lambda_handler(event,context):
+              body=json.loads(event["body"])
+              student_id=body.get("student-id")
+              if not student_id:
+                  return {"statusCode":400,"body":json.dumps({"error":"student-id required"})}
+              table.put_item(Item={
+                  "student-id": student_id,
+                  "name": body.get("name",""),
+                  "department": body.get("department",""),
+                  "year": body.get("year","")
+              })
+              return {"statusCode":200,"body":json.dumps({"message":f"Student {student_id} added successfully!"})}
+
+  GetStudentsFunctionV5:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: get-students-v5
+      Handler: index.lambda_handler
+      Runtime: python3.10
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        ZipFile: |
+          import boto3,json
+          table=boto3.resource("dynamodb").Table("Students")
+          def lambda_handler(event,context):
+              data=table.scan().get("Items",[])
+              return {"statusCode":200,"body":json.dumps(data)}
+
+  DeleteStudentFunctionV5:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: delete-student-v5
+      Handler: index.lambda_handler
+      Runtime: python3.10
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        ZipFile: |
+          import boto3,json
+          table=boto3.resource("dynamodb").Table("Students")
+          student_id=event.get("pathParameters",{}).get("student_id")
+          if not student_id:
+              return {"statusCode":400,"body":json.dumps({"error":"student_id required"})}
+          table.delete_item(Key={"student-id":student_id})
+          return {"statusCode":200,"body":json.dumps({"message":f"Student {student_id} deleted successfully!"})}
+
+  AddStudentsBatchFunctionV5:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: add-students-batch-v5
+      Handler: index.lambda_handler
+      Runtime: python3.10
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        ZipFile: |
+          import boto3,json
+          table=boto3.resource("dynamodb").Table("Students")
+          body=json.loads(event["body"])
+          students=body.get("students",[])
+          for s in students:
+              table.put_item(Item={
+                  "student-id":s.get("student-id"),
+                  "name":s.get("name",""),
+                  "department":s.get("department",""),
+                  "year":s.get("year","")
+              })
+          return {"statusCode":200,"body":json.dumps({"message":f"{len(students)} students added successfully!"})}
+
+  CheckinFunctionV5:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: checkin-v5
+      Handler: index.lambda_handler
+      Runtime: python3.10
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        ZipFile: |
+          import boto3,json,uuid
+          from datetime import datetime
+          table=boto3.resource("dynamodb").Table("Attendance")
+          body=json.loads(event["body"])
+          student_id=body.get("student-id")
+          item={"id":str(uuid.uuid4()),"student-id":student_id,"action":"checkin","timestamp":datetime.utcnow().isoformat()}
+          table.put_item(Item=item)
+          return {"statusCode":200,"body":json.dumps({"message":"Check-in saved!","data":item})}
+
+  CheckoutFunctionV5:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: checkout-v5
+      Handler: index.lambda_handler
+      Runtime: python3.10
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        ZipFile: |
+          import boto3,json,uuid
+          from datetime import datetime
+          table=boto3.resource("dynamodb").Table("Attendance")
+          body=json.loads(event["body"])
+          student_id=body.get("student-id")
+          item={"id":str(uuid.uuid4()),"student-id":student_id,"action":"checkout","timestamp":datetime.utcnow().isoformat()}
+          table.put_item(Item=item)
+          return {"statusCode":200,"body":json.dumps({"message":"Checkout recorded!","data":item})}
+
+  GetAttendanceFunctionV5:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: get-attendance-v5
+      Handler: index.lambda_handler
+      Runtime: python3.10
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Code:
+        ZipFile: |
+          import boto3,json
+          table=boto3.resource("dynamodb").Table("Attendance")
+          data=table.scan().get("Items",[])
+          return {"statusCode":200,"body":json.dumps(data)}
+
+#########################
+# API Gateway
+#########################
+
+  StudentAPIv5:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: StudentAPI-v5
+
+  # Resources
+  StudentsResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      ParentId: !GetAtt StudentAPIv5.RootResourceId
+      RestApiId: !Ref StudentAPIv5
+      PathPart: students
+
+  AddStudentMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref StudentAPIv5
+      ResourceId: !Ref StudentsResource
+      HttpMethod: POST
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AddStudentFunctionV5.Arn}/invocations
+      MethodResponses: []
+
+  # Enable CORS
+  AddStudentOptions:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref StudentAPIv5
+      ResourceId: !Ref StudentsResource
+      HttpMethod: OPTIONS
+      AuthorizationType: NONE
+      Integration:
+        Type: MOCK
+        RequestTemplates:
+          application/json: '{"statusCode":200}'
+        IntegrationResponses:
+          - StatusCode: 200
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token'"
+              method.response.header.Access-Control-Allow-Methods: "'OPTIONS,POST,GET,DELETE'"
+              method.response.header.Access-Control-Allow-Origin: "'*'"
+      MethodResponses:
+        - StatusCode: 200
+          ResponseParameters:
+            method.response.header.Access-Control-Allow-Headers: true
+            method.response.header.Access-Control-Allow-Methods: true
+            method.response.header.Access-Control-Allow-Origin: true
+
+#########################
+# Deploy Stage prod
+#########################
+
+  StudentAPIv5Deployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn: [AddStudentMethod, AddStudentOptions]
+    Properties:
+      RestApiId: !Ref StudentAPIv5
+      StageName: prod
+
+Outputs:
+  ApiUrl:
+    Value: !Sub "https://${StudentAPIv5}.execute-api.${AWS::Region}.amazonaws.com/prod/"
